@@ -1,0 +1,107 @@
+@startuml
+title Activity 1 - Reserve Resource Package for a Task (UC-18, UC-19, UC-30)
+' VP-import version: no repeat/backward, no nested if. Retry loop (UC-19) is drawn by hand in VP.
+
+|Dispatcher|
+|Field Commander|
+|ClientTaskController|
+|TaskController|
+|ReservationController|
+
+|Dispatcher|
+start
+:Select Ready task and choose "Reserve Resources";
+
+|ClientTaskController|
+:Send package request to server;
+
+|TaskController|
+:Verify task is still Ready;
+if (Task still Ready?) then (task not Ready)
+  |ClientTaskController|
+  :Show "Task no longer Ready" and refresh screen;
+  stop
+else (task Ready)
+endif
+
+|ReservationController|
+:Load required package and available resources;
+if (Every package item has an available resource?) then (an item has no available resource)
+  |ClientTaskController|
+  :Show which package item cannot be filled;
+  stop
+else (every item has an available resource)
+endif
+
+|Dispatcher|
+:Select one resource per package item and one Field Commander;
+:Confirm reservation;
+
+|ClientTaskController|
+:Send reservation request to server;
+
+|ReservationController|
+:Begin transaction, lock selected resources and re-check availability;
+if (All selected resources still Available?) then (a resource was taken meanwhile)
+  :Roll back transaction (0 resources reserved);
+  |ClientTaskController|
+  :Show conflict alert and refresh screen;
+  stop
+else (all still available)
+endif
+
+|ReservationController|
+:Reserve resources, set task Active, record Field Commander and commit;
+
+|ReservationController|
+fork
+  :Write audit log;
+fork again
+  :Broadcast update to all connected clients;
+end fork
+
+|ClientTaskController|
+:Refresh live status screen and show confirmation;
+
+|Field Commander|
+:Carry out the task in the field;
+:Select Active task, click "Report Completion" and confirm;
+
+|ClientTaskController|
+:Send completion request to server;
+
+|TaskController|
+:Verify task is Active and user is its commander;
+if (Completion allowed?) then (task not Active or user not its commander)
+  |ClientTaskController|
+  :Show rejection message;
+  stop
+else (task Active and user is commander)
+endif
+
+
+:Begin transaction and re-check task status;
+if (Task still Active?) then (task cancelled meanwhile)
+  :Roll back transaction;
+  |ClientTaskController|
+  :Show "Task was already cancelled" and refresh screen;
+  stop
+else (task still Active)
+endif
+:Set task Completed and record completion time;
+
+|ReservationController|
+:Release all task resources (Faulty equipment stays Faulty) and commit;
+
+|TaskController|
+:Promote dependent tasks whose prerequisites are all Completed to Ready;
+fork
+  :Write audit log;
+fork again
+  :Broadcast update to all connected clients;
+end fork
+
+|ClientTaskController|
+:Refresh screens and show confirmation;
+stop
+@enduml

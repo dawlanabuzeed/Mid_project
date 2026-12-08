@@ -1,0 +1,398 @@
+@startuml
+' CrisisSync - ECB Class Diagram (G10)
+' Draft by Gaith; revised 08.12: controller names match Activity diagram 1, prototype (Equipment) classes added,
+' status/type values match the prototype DB, pattern note cites the story.
+' Sources: story, REQUIREMENTS.md, UC-05..08, UC-18, UC-19, UC-22, UC-30.
+' Rule: the only arrow is inheritance (<|--). All other links are lines without arrowheads.
+
+skinparam classAttributeIconSize 0
+hide empty members
+
+' ======================= ENUMS =======================
+package "common.entity.enums" {
+  enum UserRole {
+    SYSTEM_ADMINISTRATOR
+    LOGISTICS_OFFICER
+    DISPATCHER
+    FIELD_COMMANDER
+    FIELD_CREW_MEMBER
+  }
+  enum TaskStatus {
+    BLOCKED
+    READY
+    ACTIVE
+    COMPLETED
+    CANCELLED
+  }
+  enum EventStatus {
+    OPEN
+    CLOSED
+    CANCELLED
+  }
+  enum ResourceStatus {
+    Available
+    Reserved
+    OutOfService
+    Unavailable
+  }
+  enum EquipmentType {
+    Ambulance
+    FireTruck
+    Bulldozer
+    DecontaminationTent
+    Generator
+  }
+  enum MessageType {
+    LOGIN
+    GET_EQUIPMENT
+    UPDATE_EQUIPMENT
+    RESERVE_PACKAGE
+    REPORT_COMPLETION
+    CANCEL_TASK
+    GET_SLA_REPORT
+    UPDATE_BROADCAST
+    CONFLICT
+    ERROR
+  }
+}
+
+' ======================= ENTITIES =======================
+package "common.entity" {
+  class User <<entity>> {
+    - userId: int
+    - fullName: String
+    - role: UserRole
+    + hasRole(role: UserRole): boolean
+  }
+
+  class Event <<entity>> {
+    - eventId: int
+    - eventType: String
+    - status: EventStatus
+    - openedAt: LocalDateTime
+    + isOpen(): boolean
+  }
+
+  class Task <<entity>> {
+    - taskId: int
+    - name: String
+    - status: TaskStatus
+    - completedAt: LocalDateTime
+    + isReady(): boolean
+    + isActive(): boolean
+    + isCommandedBy(userId: int): boolean
+    + allPrerequisitesCompleted(): boolean
+  }
+
+  class ResourcePackage <<entity>> {
+    - packageId: int
+    + isComplete(selected: List<Resource>): boolean
+    + countFieldCommanders(selected: List<Resource>): int
+  }
+
+  class PackageItem <<entity>> {
+    - requiredRole: UserRole
+    - requiredEquipmentType: EquipmentType
+    - quantity: int
+  }
+
+  abstract class Resource <<entity>> {
+    - resourceId: int
+    - status: ResourceStatus
+    - currentStationId: int
+    - version: int
+    + isAvailable(): boolean
+  }
+
+  class Equipment <<entity>> {
+    - equipmentType: EquipmentType
+    - engineHours: int
+    - lastStatusUpdate: LocalDateTime
+  }
+
+  class StaffMember <<entity>> {
+    - role: UserRole
+  }
+
+  class Station <<entity>> {
+    - stationId: int
+    - name: String
+  }
+
+  class AuditLogEntry <<entity>> {
+    - entryId: int
+    - timestamp: LocalDateTime
+    - action: String
+    - oldStatus: String
+    - newStatus: String
+  }
+
+  abstract class Report <<entity>> {
+    - month: YearMonth
+    - generatedAt: LocalDateTime
+  }
+
+  class SlaReport <<entity>> {
+    + getRows(): List<SlaReportRow>
+  }
+
+  class SlaReportRow <<entity>> {
+    - eventType: String
+    - eventCount: int
+    - averageMinutes: long
+    + formatAverage(): String
+  }
+
+  class ResourceUtilizationReport <<entity>>
+}
+
+package "common.protocol" {
+  class Message <<entity>> {
+    - type: MessageType
+    - payload: Object
+    - requestId: String
+  }
+}
+
+' ======================= OCSF BASE CLASSES =======================
+package "ocsf" {
+  abstract class AbstractServer <<control>> {
+    + listen(): void
+    + sendToAllClients(msg: Object): void
+    # handleMessageFromClient(msg: Object, client: ConnectionToClient): void
+    # clientConnected(client: ConnectionToClient): void
+    # clientDisconnected(client: ConnectionToClient): void
+  }
+  abstract class AbstractClient <<control>> {
+    + openConnection(): void
+    + sendToServer(msg: Object): void
+    # handleMessageFromServer(msg: Object): void
+  }
+  class ConnectionToClient <<control>> {
+    + sendToClient(msg: Object): void
+    + getInetAddress(): InetAddress
+  }
+}
+
+' ======================= CLIENT BOUNDARY (JavaFX) =======================
+package "client.boundary" {
+  class LoginUI <<boundary>> {
+    - txtHost: TextField
+    - txtPort: TextField
+    + onConnectClicked(): void
+  }
+  class EventStatusUI <<boundary>> {
+    - tblTasks: TableView<Task>
+    + onReserveManuallyClicked(): void
+    + onCancelTaskClicked(): void
+    + refreshTasks(tasks: List<Task>): void
+    + showConflictAlert(unavailable: List<Resource>): void
+    + showConfirmation(text: String): void
+  }
+  class ResourceSelectionUI <<boundary>> {
+    - tblAvailable: TableView<Resource>
+    + onConfirmReservationClicked(): void
+    + highlightInvalidItems(items: List<PackageItem>): void
+  }
+  class FieldCommanderTaskUI <<boundary>> {
+    + onReportCompletionClicked(): void
+    + showRejection(reason: String): void
+  }
+  class EquipmentUI <<boundary>> {
+    - tblEquipment: TableView<Equipment>
+    - cmbStatus: ComboBox<ResourceStatus>
+    - txtStationId: TextField
+    + onUpdateClicked(): void
+    + refreshTable(items: List<Equipment>): void
+    + showSuccess(text: String): void
+    + showConflictAlert(text: String): void
+  }
+  class ReportsUI <<boundary>> {
+    - cmbMonth: ComboBox<YearMonth>
+    + onGenerateClicked(): void
+    + displaySlaReport(report: SlaReport): void
+  }
+}
+
+' ======================= CLIENT CONTROL =======================
+package "client.control" {
+  class ClientConnectionController <<control>> {
+    - host: String
+    - port: int
+    + connect(host: String, port: int): void
+    # handleMessageFromServer(msg: Object): void
+  }
+  class ClientTaskController <<control>> {
+    + requestPackage(taskId: int): void
+    + reservePackage(taskId: int, resourceIds: List<Integer>): void
+    + cancelTask(taskId: int): void
+    + reportCompletion(taskId: int): void
+    + onUpdateBroadcast(msg: Message): void
+  }
+  class ClientEquipmentController <<control>> {
+    + loadEquipment(): void
+    + updateEquipment(equipmentId: int, status: ResourceStatus, stationId: int, version: int): void
+    + onEquipmentUpdated(msg: Message): void
+  }
+  class ClientReportController <<control>> {
+    + requestSlaReport(month: YearMonth): void
+    + onReportReceived(report: SlaReport): void
+  }
+}
+
+' ======================= SERVER BOUNDARY =======================
+package "server.boundary" {
+  class ServerMonitorUI <<boundary>> {
+    - tblClients: TableView<String>
+    - lstLog: ListView<String>
+    + updateClientStatus(ip: String, host: String, connected: boolean): void
+    + appendLog(line: String): void
+  }
+  class MonthEndSchedulerBoundary <<boundary>> {
+    + onMonthEnded(month: YearMonth): void
+  }
+}
+
+' ======================= SERVER CONTROL =======================
+package "server.control" {
+  class CrisisSyncServer <<control>> {
+    # handleMessageFromClient(msg: Object, client: ConnectionToClient): void
+    # clientConnected(client: ConnectionToClient): void
+    # clientDisconnected(client: ConnectionToClient): void
+  }
+  class ReservationController <<control>> {
+    + getPackageOptions(taskId: int): ResourcePackage
+    + reservePackage(taskId: int, resourceIds: List<Integer>, userId: int): boolean
+  }
+  class TaskController <<control>> {
+    + cancelTask(taskId: int, userId: int): boolean
+    + reportCompletion(taskId: int, userId: int): boolean
+    - promoteDependentTasks(taskId: int): List<Task>
+  }
+  class ReportController <<control>> {
+    - generator: ReportGenerator
+    + setGenerator(g: ReportGenerator): void
+    + generateReport(month: YearMonth): Report
+    + getReport(month: YearMonth): Report
+  }
+  abstract class ReportGenerator <<control>> {
+    + {abstract} generate(month: YearMonth): Report
+  }
+  class SlaReportGenerator <<control>> {
+    + generate(month: YearMonth): Report
+    - averageTimePerEventType(month: YearMonth): List<SlaReportRow>
+  }
+  class UtilizationReportGenerator <<control>> {
+    + generate(month: YearMonth): Report
+  }
+  class EquipmentController <<control>> {
+    + getAllEquipment(): List<Equipment>
+    + updateEquipment(equipmentId: int, status: ResourceStatus, stationId: int, version: int, clientId: String): boolean
+  }
+  class AuditController <<control>> {
+    + logChange(userId: int, action: String, oldStatus: String, newStatus: String): void
+  }
+}
+
+' ======================= SERVER DAO (JDBC) =======================
+package "server.dao" {
+  class DBConnection <<control>> {
+    - url: String
+    + getConnection(): Connection
+  }
+  class ResourceDAO <<control>> {
+    + findAvailable(item: PackageItem): List<Resource>
+    + lockForUpdate(conn: Connection, resourceIds: List<Integer>): List<Resource>
+    + updateStatus(conn: Connection, resourceId: int, status: ResourceStatus, taskId: int): int
+  }
+  class TaskDAO <<control>> {
+    + findById(taskId: int): Task
+    + updateStatus(conn: Connection, taskId: int, status: TaskStatus): int
+    + findDependents(taskId: int): List<Task>
+  }
+  class ReportDAO <<control>> {
+    + findClosedEvents(month: YearMonth): List<Event>
+    + saveReport(report: Report): void
+    + loadReport(month: YearMonth): Report
+  }
+  class EquipmentDAO <<control>> {
+    + findAll(): List<Equipment>
+    + updateIfVersionMatches(equipmentId: int, status: ResourceStatus, stationId: int, version: int): int
+  }
+  class AuditLogDAO <<control>> {
+    + insert(entry: AuditLogEntry): void
+  }
+}
+
+' ======================= INHERITANCE (the only arrows) =======================
+Resource <|-- Equipment
+Resource <|-- StaffMember
+Report <|-- SlaReport
+Report <|-- ResourceUtilizationReport
+AbstractServer <|-- CrisisSyncServer
+AbstractClient <|-- ClientConnectionController
+ReportGenerator <|-- SlaReportGenerator
+ReportGenerator <|-- UtilizationReportGenerator
+
+' ======================= ENTITY RELATIONSHIPS =======================
+Event "1" *-- "1..*" Task : contains
+Task "0..*" -- "0..*" Task : depends on >
+Task "1" *-- "1" ResourcePackage : requires
+ResourcePackage "1" *-- "1..*" PackageItem : consists of
+Task "0..1" -- "0..*" Resource : reserves
+Task "0..*" -- "0..1" StaffMember : commanded by
+Station "1" o-- "0..*" Resource : hosts
+User "1" -- "0..*" AuditLogEntry : performs
+SlaReport "1" *-- "0..*" SlaReportRow : has
+
+' ======================= BOUNDARY - CONTROL =======================
+LoginUI "1" -- "1" ClientConnectionController : connects via
+EventStatusUI "1" -- "1" ClientTaskController : requests via
+ResourceSelectionUI "1" -- "1" ClientTaskController : submits via
+FieldCommanderTaskUI "1" -- "1" ClientTaskController : reports via
+ReportsUI "1" -- "1" ClientReportController : requests via
+EquipmentUI "1" -- "1" ClientEquipmentController : requests via
+ServerMonitorUI "1" -- "1" CrisisSyncServer : monitors
+MonthEndSchedulerBoundary "1" -- "1" ReportController : triggers
+
+' ======================= CONTROL - CONTROL =======================
+ClientTaskController "1" -- "1" ClientConnectionController : sends through
+ClientReportController "1" -- "1" ClientConnectionController : sends through
+ClientEquipmentController "1" -- "1" ClientConnectionController : sends through
+CrisisSyncServer "1" -- "1" ReservationController : dispatches to
+CrisisSyncServer "1" -- "1" TaskController : dispatches to
+CrisisSyncServer "1" -- "1" ReportController : dispatches to
+CrisisSyncServer "1" -- "1" EquipmentController : dispatches to
+CrisisSyncServer "1" -- "0..*" ConnectionToClient : serves
+ReportController "1" o-- "1" ReportGenerator : uses strategy
+ReservationController "1" -- "1" AuditController : logs with
+TaskController "1" -- "1" AuditController : logs with
+EquipmentController "1" -- "1" AuditController : logs with
+
+' ======================= CONTROL - DAO =======================
+ReservationController "1" -- "1" ResourceDAO : reads/locks
+ReservationController "1" -- "1" TaskDAO : updates
+TaskController "1" -- "1" TaskDAO : updates
+TaskController "1" -- "1" ResourceDAO : releases
+ReportController "1" -- "1" ReportDAO : loads/saves
+EquipmentController "1" -- "1" EquipmentDAO : reads/updates
+AuditController "1" -- "1" AuditLogDAO : writes
+ResourceDAO "1" -- "1" DBConnection : uses
+TaskDAO "1" -- "1" DBConnection : uses
+ReportDAO "1" -- "1" DBConnection : uses
+AuditLogDAO "1" -- "1" DBConnection : uses
+EquipmentDAO "1" -- "1" DBConnection : uses
+
+' ======================= CONTROL - ENTITY / MESSAGE =======================
+ClientConnectionController "1" o-- "0..*" Message : sends/receives
+CrisisSyncServer "1" o-- "0..*" Message : handles
+ReservationController "1" o-- "0..*" Resource : reserves
+TaskController "1" o-- "0..*" Task : changes
+EquipmentController "1" o-- "0..*" Equipment : updates
+SlaReportGenerator "1" o-- "0..*" Event : reads
+
+' The Strategy note (Design Pattern) was removed for the VP import: VP cannot import a note
+' attached to a class. Add it by hand in VP - text and steps in class_diagram_strategy_note.md
+
+
+@enduml

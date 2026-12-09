@@ -1,0 +1,84 @@
+@startuml
+' AD1 - Reserve Resource Package  (CrisisSync, G10)
+' DRAFT for the team to review and fix. Sources: UC-18, UC-19, UC-30.
+' Controller names are proposals - they must match the Class Diagram.
+
+|Dispatcher (Actor)|
+|ClientTaskControl (Client Controller)|
+|ReservationControl (Server Controller)|
+|Field Commander (Actor)|
+|TaskCompletionControl (Server Controller)|
+
+|Dispatcher (Actor)|
+start
+:Select Ready Task and Choose "Reserve Resources Manually";
+
+|ClientTaskControl (Client Controller)|
+:Send Package Request to Server;
+
+|ReservationControl (Server Controller)|
+:Verify Task Status;
+if (Task still Ready?) then ([task is Ready])
+  :Load Required Package and Available Resources;
+
+  |Dispatcher (Actor)|
+  repeat
+    :Select One Resource per Package Item;
+  repeat while (Selection valid?) is ([missing item or not exactly 1 Field Commander]) not ([valid selection])
+  :Confirm Reservation;
+
+  |ClientTaskControl (Client Controller)|
+  :Send Reservation Request to Server;
+
+  |ReservationControl (Server Controller)|
+  :Begin Transaction and Lock Selected Resources;
+  if (All selected resources still Available?) then ([all Available])
+    :Set Resources to Reserved, Set Task to Active and Record Field Commander;
+    :Commit Transaction;
+    fork
+      :Write Audit Log Entries;
+    fork again
+      :Broadcast Update to All Connected Clients;
+    end fork
+
+    |ClientTaskControl (Client Controller)|
+    :Refresh Live Status Screen and Show Confirmation;
+
+    |Field Commander (Actor)|
+    :Carry Out Task in the Field;
+    :Report Task Completion and Confirm;
+
+    |TaskCompletionControl (Server Controller)|
+    :Verify Task Is Active and User Is Its Commander;
+    if (Completion allowed?) then ([Active and user is commander])
+      :Begin Transaction;
+      :Set Task to Completed and Record Completion Time;
+      :Release All Task Resources (Faulty Equipment Stays Faulty);
+      :Commit Transaction;
+      fork
+        :Promote Dependent Tasks to Ready;
+      fork again
+        :Write Audit Log Entries;
+      fork again
+        :Broadcast Update to All Connected Clients;
+      end fork
+      stop
+    else ([not commander or task not Active])
+      :Reject Completion with Reason;
+      stop
+    endif
+
+  else ([at least one resource taken])
+    :Roll Back Transaction (0 Resources Reserved);
+    |ClientTaskControl (Client Controller)|
+    :Show Conflict Alert and Refresh Screen;
+    stop
+  endif
+
+else ([task not Ready])
+  |ClientTaskControl (Client Controller)|
+  :Show "Task No Longer Ready" and Refresh Screen;
+  stop
+endif
+
+@enduml

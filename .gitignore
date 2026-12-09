@@ -13,3 +13,4 @@ out/
 *.bak_*
 *.bak
 *.vpp.bak
+db.properties

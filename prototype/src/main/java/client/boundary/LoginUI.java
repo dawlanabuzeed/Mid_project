@@ -3,11 +3,14 @@ package client.boundary;
 import client.control.ClientConnectionController;
 import client.control.ClientEquipmentController;
 import javafx.scene.Scene;
+import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
+
+import java.io.IOException;
 
 /** Server IP + Port screen. No localhost in code - the user types the server address. */
 public class LoginUI {
@@ -30,12 +33,42 @@ public class LoginUI {
     }
 
     public void onConnectClicked() {
-        // TODO:
-        //  1. read and validate host and port (port must be a number)
-        //  2. connection = new ClientConnectionController(host, port); connection.connect()
-        //  3. equipmentController = new ClientEquipmentController(connection);
-        //     connection.setEquipmentController(equipmentController)
-        //  4. new EquipmentUI(stage, equipmentController).show()
-        //  5. on failure show an Alert with the reason
+        String host = txtHost.getText().trim();
+        String portText = txtPort.getText().trim();
+        if (host.isEmpty()) {
+            showError("Please enter the server IP");
+            return;
+        }
+        int port;
+        try {
+            port = Integer.parseInt(portText);
+        } catch (NumberFormatException e) {
+            showError("Port must be a number");
+            return;
+        }
+        if (port < 1 || port > 65535) {
+            showError("Port must be between 1 and 65535");
+            return;
+        }
+
+        ClientConnectionController connection = new ClientConnectionController(host, port);
+        ClientEquipmentController equipmentController = new ClientEquipmentController(connection);
+        connection.setEquipmentController(equipmentController);
+
+        try {
+            connection.connect();
+        } catch (IOException e) {
+            showError("Connection failed: " + e.getMessage());
+            return;
+        }
+
+        new EquipmentUI(stage, equipmentController).show();
+    }
+
+    /** Shows an error popup without the duplicate big "Error" header. */
+    private void showError(String text) {
+        Alert alert = new Alert(Alert.AlertType.ERROR, text);
+        alert.setHeaderText(null);
+        alert.showAndWait();
     }
 }

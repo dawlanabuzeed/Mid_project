@@ -1,4 +1,4 @@
-package common.entity.enums;
+package common.entity;
 
 /** Values are written exactly as stored in the Equipment.equipment_type column. */
 public enum EquipmentType {

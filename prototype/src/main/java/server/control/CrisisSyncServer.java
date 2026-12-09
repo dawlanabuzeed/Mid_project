@@ -1,7 +1,7 @@
 package server.control;
 
 import common.entity.Equipment;
-import common.entity.enums.MessageType;
+import common.protocol.MessageType;
 import common.protocol.Message;
 import ocsf.server.AbstractServer;
 import ocsf.server.ConnectionToClient;
@@ -11,6 +11,8 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import common.entity.ResourceStatus;
 
 /** Receives every message and routes it to the right controller. No business logic here. */
 public class CrisisSyncServer extends AbstractServer {
@@ -33,16 +35,33 @@ public class CrisisSyncServer extends AbstractServer {
         try {
             switch (message.getType()) {
                 case GET_EQUIPMENT -> {
-                    List<Equipment> list = equipmentController.getAllEquipment();
+                    List<Equipment> list = equipmentController.getAllEquipment(clientId(client));
                     client.sendToClient(new Message(MessageType.GET_EQUIPMENT, list, message.getRequestId()));
                 }
                 case UPDATE_EQUIPMENT -> {
-                    // payload: Object[] { equipmentId, status, stationId, version }
-                    // TODO:
-                    //  - call equipmentController.updateEquipment(..., clientId(client))
-                    //  - success  -> sendToAllClients(new Message(MessageType.UPDATE_BROADCAST, fresh list, null))
-                    //  - conflict -> client.sendToClient(new Message(MessageType.CONFLICT, ..., message.getRequestId()))
-                    //               and then send this client the fresh list too, so its screen matches MySQL
+                    // 1. unpack the request: payload = Object[] { equipmentId, status, stationId }
+                    Object[] p = (Object[]) message.getPayload();
+                    int equipmentId = (Integer) p[0];
+                    ResourceStatus status = (ResourceStatus) p[1];
+                    int stationId = (Integer) p[2];
+
+                    // 2. try to save (pessimistic lock: SELECT ... FOR UPDATE in a transaction)
+                    boolean saved = equipmentController.updateEquipment(
+                            equipmentId, status, stationId, clientId(client));
+
+                    // 3. read the table again - this is what everyone must see now
+                    List<Equipment> fresh = equipmentController.getAllEquipment(clientId(client));
+
+                    if (saved) {
+                        // won the lock -> every client refreshes automatically
+                        sendToAllClients(new Message(MessageType.UPDATE_BROADCAST, fresh, message.getRequestId()));
+                    } else {
+                        // lost -> only this client hears about the conflict, then gets the real data
+                        client.sendToClient(new Message(MessageType.CONFLICT,
+                                "Equipment " + equipmentId + " was already changed by another client",
+                                message.getRequestId()));
+                        client.sendToClient(new Message(MessageType.GET_EQUIPMENT, fresh, message.getRequestId()));
+                    }
                 }
                 default -> sendError(client, message.getRequestId(), "Unknown request: " + message.getType());
             }

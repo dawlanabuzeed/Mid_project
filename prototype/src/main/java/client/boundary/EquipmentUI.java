@@ -2,7 +2,7 @@ package client.boundary;
 
 import client.control.ClientEquipmentController;
 import common.entity.Equipment;
-import common.entity.enums.ResourceStatus;
+import common.entity.ResourceStatus;
 import javafx.application.Platform;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
@@ -31,7 +31,7 @@ public class EquipmentUI {
     }
 
     public void show() {
-        // TODO: add table columns: id, type, status, station, engine hours, last update, version
+        // TODO: add table columns: id, type, status, station, engine hours, last update
         cmbStatus.getItems().addAll(ResourceStatus.Available, ResourceStatus.Reserved, ResourceStatus.OutOfService);
         txtStationId.setPromptText("Station ID");
         Button btnUpdate = new Button("Update");
@@ -46,7 +46,7 @@ public class EquipmentUI {
 
     public void onUpdateClicked() {
         // TODO: take the selected row, the status and the station id and call
-        //       controller.updateEquipment(id, status, stationId, selected.getVersion())
+        //       controller.updateEquipment(id, status, stationId)
         //  Check BEFORE sending (each one -> showError(...) and return):
         //   - no row selected            - no status chosen
         //   - station ID empty / not a number (Integer.parseInt throws NumberFormatException) / not > 0

@@ -1,7 +1,7 @@
 package client.control;
 
 import client.boundary.EquipmentUI;
-import common.entity.enums.ResourceStatus;
+import common.entity.ResourceStatus;
 import common.protocol.Message;
 
 import java.io.IOException;
@@ -23,9 +23,9 @@ public class ClientEquipmentController {
         // TODO: connection.sendToServer(new Message(MessageType.GET_EQUIPMENT, null, <request id>))
     }
 
-    public void updateEquipment(int equipmentId, ResourceStatus status, int stationId, int version) throws IOException {
-        // TODO: send UPDATE_EQUIPMENT with payload new Object[] { equipmentId, status, stationId, version }
-        //       version = the version the user SAW in the table - this is what makes the optimistic lock work
+    public void updateEquipment(int equipmentId, ResourceStatus status, int stationId) throws IOException {
+        // TODO: send UPDATE_EQUIPMENT with payload new Object[] { equipmentId, status, stationId }
+        //       (the server locks the row with SELECT ... FOR UPDATE, so the client sends no version)
     }
 
     public void onEquipmentUpdated(Message msg) {

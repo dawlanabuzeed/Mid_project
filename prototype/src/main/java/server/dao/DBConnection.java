@@ -41,4 +41,28 @@ public class DBConnection {
     public Connection getConnection() throws SQLException {
         return DriverManager.getConnection(url, user, password);
     }
+
+    /** Starts a transaction and returns its connection. */
+    public Connection beginTransaction() throws SQLException {
+        Connection conn = getConnection();
+        conn.setAutoCommit(false);
+        return conn;
+    }
+
+    public void commit(Connection conn) throws SQLException {
+        conn.commit();
+        conn.setAutoCommit(true);
+    }
+
+    public void rollback(Connection conn) {
+        try {
+            conn.rollback();
+            conn.setAutoCommit(true);
+        } catch (SQLException e) {
+            System.err.println("Rollback failed: " + e.getMessage());
+        }
+    }
+
+
+
 }

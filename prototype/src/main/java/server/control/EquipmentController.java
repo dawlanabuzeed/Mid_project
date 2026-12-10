@@ -47,8 +47,8 @@ public class EquipmentController {
             throw new IllegalArgumentException("Station ID must be a positive number");
         }
 
-        try (Connection conn = db.getConnection()) {
-            conn.setAutoCommit(false);                       // start the transaction
+        try (Connection conn = db.beginTransaction()) {
+
             try {
                 // 1. lock the row - a second client waits here until we commit or roll back
                 Equipment current = equipmentDAO.lockForUpdate(conn, equipmentId);
@@ -58,7 +58,7 @@ public class EquipmentController {
 
                 // 2. someone else already took it -> undo and report a conflict
                 if (!current.isAvailable()) {
-                    conn.rollback();
+                    db.rollback(conn);
                     audit.logChange(clientId, "BLOCKED: equipment " + equipmentId + " is already taken",
                             current.getStatus().name(), status.name());
                     return false;
@@ -66,13 +66,13 @@ public class EquipmentController {
 
                 // 3. it is ours -> update and commit (this also releases the lock)
                 equipmentDAO.updateStatus(conn, equipmentId, status, stationId);
-                conn.commit();
+                db.commit(conn);
                 audit.logChange(clientId, "WON the lock: UPDATE equipment " + equipmentId
                         + " to station " + stationId, current.getStatus().name(), status.name());
                 return true;
 
             } catch (SQLException | RuntimeException e) {
-                conn.rollback();                             // never leave a half transaction or a held lock
+                db.rollback(conn);                           // never leave a half transaction or a held lock
                 throw e;
             }
         }

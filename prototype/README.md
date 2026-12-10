@@ -16,6 +16,6 @@ Skeleton that follows the ECB Class Diagram. Wiring is written; business logic i
 
 ## Order of TODOs (suggested)
 1. `EquipmentDAO.findAll` -> `CrisisSyncServer` GET_EQUIPMENT -> client table shows data (READ demo)
-2. `EquipmentDAO.updateIfVersionMatches` -> UPDATE_EQUIPMENT + `sendToAllClients` (WRITE + live sync)
+2. `EquipmentController.updateEquipment` (SELECT ... FOR UPDATE + UPDATE in one transaction) -> UPDATE_EQUIPMENT + `sendToAllClients` (WRITE + live sync)
 3. Conflict path + server log (Race Condition demo)
 4. Server monitor: connected / disconnected clients

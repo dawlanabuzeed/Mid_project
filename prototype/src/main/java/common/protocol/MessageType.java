@@ -1,4 +1,4 @@
-package common.entity.enums;
+package common.protocol;
 
 public enum MessageType {
     LOGIN,

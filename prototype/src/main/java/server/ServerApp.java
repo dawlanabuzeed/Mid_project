@@ -36,7 +36,7 @@ public class ServerApp extends Application {
         }
 
         AuditController audit = new AuditController(monitor);
-        EquipmentController equipmentController = new EquipmentController(new EquipmentDAO(db), audit);
+        EquipmentController equipmentController = new EquipmentController(db, new EquipmentDAO(db), audit);
         server = new CrisisSyncServer(DEFAULT_PORT, equipmentController, monitor);
 
         // 2. Port: already taken by another program / a server that is already running

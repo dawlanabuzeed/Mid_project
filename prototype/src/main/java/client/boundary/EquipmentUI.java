@@ -2,8 +2,8 @@ package client.boundary;
 
 import client.control.ClientEquipmentController;
 import common.entity.Equipment;
-import common.entity.enums.EquipmentType;
-import common.entity.enums.ResourceStatus;
+import common.entity.EquipmentType;
+import common.entity.ResourceStatus;
 import javafx.application.Platform;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.scene.Scene;
@@ -32,7 +32,6 @@ public class EquipmentUI {
     }
 
     public void show() {
-        // TODO: add table columns: id, type, status, station, engine hours, last update, version
         TableColumn<Equipment, Integer> colId = new TableColumn<>("ID");
         colId.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().getResourceId()));
         tblEquipment.getColumns().add(colId);
@@ -53,10 +52,6 @@ public class EquipmentUI {
         colEngineHours.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().getEngineHours()));
         tblEquipment.getColumns().add(colEngineHours);
 
-        TableColumn<Equipment, Integer> colVersion = new TableColumn<>("Version");
-        colVersion.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().getVersion()));
-        tblEquipment.getColumns().add(colVersion);
-
         TableColumn<Equipment, LocalDateTime> colLastUpdate = new TableColumn<>("Last Update");
         colLastUpdate.setCellValueFactory(cell -> new SimpleObjectProperty<>(cell.getValue().getLastStatusUpdate()));
         tblEquipment.getColumns().add(colLastUpdate);
@@ -70,7 +65,6 @@ public class EquipmentUI {
         stage.setTitle("CrisisSync - Equipment");
         stage.setScene(new Scene(root, 800, 500));
         stage.show();
-        // TODO: ask the server for the data: controller.loadEquipment()
         try {
             controller.loadEquipment();
         } catch (IOException e) {
@@ -79,12 +73,7 @@ public class EquipmentUI {
     }
 
     public void onUpdateClicked() {
-        // TODO: take the selected row, the status and the station id and call
-        //       controller.updateEquipment(id, status, stationId, selected.getVersion())
-        //  Check BEFORE sending (each one -> showError(...) and return):
-        //   - no row selected            - no status chosen
-        //   - station ID empty / not a number (Integer.parseInt throws NumberFormatException) / not > 0
-        //  updateEquipment throws IOException when the connection is gone -> showError(...)
+        // Check the input BEFORE sending; each problem -> showError(...) and stop
         Equipment selected = tblEquipment.getSelectionModel().getSelectedItem();
         if (selected == null) {
             showError("Please select a row to update");
@@ -106,7 +95,7 @@ public class EquipmentUI {
                 showError("Station ID must be a positive number");
                 return;
             }
-            controller.updateEquipment(selected.getResourceId(), status, stationId, selected.getVersion());
+            controller.updateEquipment(selected.getResourceId(), status, stationId);
         } catch (NumberFormatException e) {
             showError("Station ID must be a number");
         } catch (IOException e) {
@@ -140,7 +129,6 @@ public class EquipmentUI {
 
     public void showConflictAlert(String text) {
         Platform.runLater(() -> {
-            // TODO: Alert that clearly says the item was taken by another client
             Alert alert = new Alert(Alert.AlertType.ERROR, text);
             alert.setHeaderText("Conflict");
             alert.showAndWait();

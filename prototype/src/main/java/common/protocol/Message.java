@@ -1,7 +1,5 @@
 package common.protocol;
 
-import common.entity.enums.MessageType;
-
 import java.io.Serializable;
 
 /** Everything that travels between client and server over OCSF. */

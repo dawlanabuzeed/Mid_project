@@ -1,8 +1,5 @@
 package common.entity;
 
-import common.entity.enums.EquipmentType;
-import common.entity.enums.ResourceStatus;
-
 import java.time.LocalDateTime;
 
 /** One row of the Equipment table. */
@@ -12,8 +9,8 @@ public class Equipment extends Resource {
     private LocalDateTime lastStatusUpdate;
 
     public Equipment(int equipmentId, EquipmentType equipmentType, ResourceStatus status,
-                     int currentStationId, int engineHours, LocalDateTime lastStatusUpdate, int version) {
-        super(equipmentId, status, currentStationId, version);
+                     int currentStationId, int engineHours, LocalDateTime lastStatusUpdate) {
+        super(equipmentId, status, currentStationId);
         this.equipmentType = equipmentType;
         this.engineHours = engineHours;
         this.lastStatusUpdate = lastStatusUpdate;
